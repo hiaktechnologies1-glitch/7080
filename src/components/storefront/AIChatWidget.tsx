@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
-import { MessageCircle, X, Send, Sparkles, PlusCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MessageCircle, X, Send, Sparkles, PlusCircle, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { MenuItem, MenuModifier } from '../../types/menu';
 import { formatNaira } from '../../lib/payments';
+
+type LangMode = 'auto' | 'en' | 'ha';
 
 interface AIChatWidgetProps {
   menuItems: MenuItem[];
@@ -12,7 +14,49 @@ interface ChatMessage {
   id: string;
   sender: 'ai' | 'user';
   text: string;
+  lang: 'en' | 'ha';
   suggestions?: MenuItem[];
+}
+
+declare global {
+  interface Window {
+    webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
+    SpeechRecognition?: new () => SpeechRecognitionInstance;
+  }
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+const HAUSA_MARKERS = [
+  'ina', 'sannu', 'nawa', 'akwai', 'naira', 'kudi', 'biya', 'kawo', 'ci',
+  'abinci', 'shinkafa', 'tuwo', 'miya', 'don', 'allah', 'yau', 'gobe', 'na gode', 'dan',
+];
+
+function detectHausa(input: string): boolean {
+  const lower = input.toLowerCase();
+  return HAUSA_MARKERS.some((word) => new RegExp(`\\b${word}\\b`, 'i').test(lower));
+}
+
+function formatNairaHausa(amount: number): string {
+  const map: Record<number, string> = {
+    700: 'dari bakwai',
+    800: 'dari takwas',
+    1500: 'dubu daya da dari biyar',
+    2200: 'dubu biyu da dari biyu',
+    2500: 'dubu biyu da dari biyar',
+    2800: 'dubu biyu da dari takwas',
+    3500: 'dubu uku da dari biyar',
+  };
+  return map[amount] ?? `Naira ${amount.toLocaleString()}`;
 }
 
 export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
@@ -20,23 +64,89 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
   onAddToCart,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [langMode, setLangMode] = useState<LangMode>('auto');
   const [input, setInput] = useState('');
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
       sender: 'ai',
-      text: "Sannu! I'm the 7080 Ordering Assistant. Tell me your budget (e.g. ₦3,000) or craving, and I'll only suggest meals available today.",
+      lang: 'ha',
+      text: "Sannu! Ni mataimakin 7080 Foods & Bakery. Fadi abin da kake so ko kasafinka (misali ₦3,000) da Hausa ko Turanci.",
     },
   ]);
+
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const availableToday = menuItems.filter(
     (item) => item.isAvailableToday && (item.stockRemaining === null || item.stockRemaining > 0)
   );
 
-  const generateReply = (query: string): ChatMessage => {
-    const q = query.toLowerCase();
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const loadVoices = () => {
+      voicesRef.current = window.speechSynthesis.getVoices();
+    };
+    loadVoices();
+    window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
+      recognitionRef.current?.stop();
+      audioRef.current?.pause();
+      window.speechSynthesis.cancel();
+    };
+  }, []);
 
-    // Extract budget if user mentions a number like 3000 or ₦5,000
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isOpen]);
+
+  const stopAudio = () => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  };
+
+  const speak = (text: string, lang: 'en' | 'ha', audioUrl?: string) => {
+    if (!voiceEnabled) return;
+    stopAudio();
+
+    if (audioUrl) {
+      const audio = new Audio(audioUrl);
+      audioRef.current = audio;
+      setIsSpeaking(true);
+      audio.onended = () => setIsSpeaking(false);
+      audio.onerror = () => setIsSpeaking(false);
+      void audio.play().catch(() => setIsSpeaking(false));
+      return;
+    }
+
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = voicesRef.current.length ? voicesRef.current : window.speechSynthesis.getVoices();
+    const targetCode = lang === 'ha' ? 'ha' : 'en-NG';
+    const matchedVoice =
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetCode)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (matchedVoice) utterance.voice = matchedVoice;
+    utterance.lang = lang === 'ha' ? 'ha-NG' : 'en-NG';
+    utterance.rate = 0.96;
+    utterance.onstart = () => setIsSpeaking(true);
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const buildLocalReply = (query: string, lang: 'en' | 'ha'): { text: string; suggestions: MenuItem[] } => {
+    const q = query.toLowerCase();
     const budgetMatch = q.replace(/,/g, '').match(/\b(\d{3,6})\b/);
     const budget = budgetMatch ? Number(budgetMatch[1]) : null;
 
@@ -57,39 +167,140 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     }
 
     if (matches.length === 0) {
-      matches = availableToday.slice(0, 3);
+      const fallback = availableToday.slice(0, 3);
       return {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        text: "Here are some fresh meals currently available today. Tap 'Add' to place them in your cart:",
-        suggestions: matches,
+        suggestions: fallback,
+        text:
+          lang === 'ha'
+            ? 'Ga wasu abubuwa masu zafi da ke akwai yau. Danna Add don sawa a kwando:'
+            : "Here are some fresh meals currently available today. Tap 'Add' to place them in your cart:",
       };
     }
 
+    const topMatches = matches.slice(0, 3);
     return {
-      id: `ai-${Date.now()}`,
-      sender: 'ai',
+      suggestions: topMatches,
       text: budget
-        ? `Within ${formatNaira(budget)}, these items are available today:`
-        : 'These items are available today and ready for your order:',
-      suggestions: matches.slice(0, 3),
+        ? lang === 'ha'
+          ? `A karkashin ${formatNairaHausa(budget)}, wadannan abubuwa na nan yau:`
+          : `Within ${formatNaira(budget)}, these items are available today:`
+        : lang === 'ha'
+          ? 'Wadannan abubuwa na nan yau kuma a shirye suke:'
+          : 'These items are available today and ready for your order:',
     };
   };
 
-  const handleSend = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = input.trim();
+  const submitQuery = async (rawText: string) => {
+    const trimmed = rawText.trim();
     if (!trimmed) return;
+
+    const resolvedLang: 'en' | 'ha' =
+      langMode === 'auto' ? (detectHausa(trimmed) ? 'ha' : 'en') : langMode;
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       sender: 'user',
       text: trimmed,
+      lang: resolvedLang,
+    };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput('');
+
+    const local = buildLocalReply(trimmed, resolvedLang);
+    let replyText = local.text;
+    let audioUrl: string | undefined;
+
+    const tokenAiUrl = import.meta.env.VITE_TOKEN_AI_URL as string | undefined;
+    if (tokenAiUrl) {
+      try {
+        const res = await fetch(tokenAiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            language: resolvedLang,
+            prompt: trimmed,
+            brand: '7080 Foods & Bakery',
+            contact: '09153284938',
+            menu: availableToday.map((m) => ({
+              id: m.id,
+              name: m.name,
+              price: m.price,
+              stock: m.stockRemaining,
+            })),
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.reply) replyText = String(data.reply);
+          if (typeof data?.audioUrl === 'string') audioUrl = data.audioUrl;
+          else if (typeof data?.audioBase64 === 'string') {
+            audioUrl = `data:audio/mpeg;base64,${data.audioBase64}`;
+          }
+        }
+      } catch {
+        // Keep grounded local reply
+      }
+    }
+
+    const aiMsg: ChatMessage = {
+      id: `ai-${Date.now()}`,
+      sender: 'ai',
+      text: replyText,
+      lang: resolvedLang,
+      suggestions: local.suggestions,
     };
 
-    const aiMsg = generateReply(trimmed);
-    setMessages((prev) => [...prev, userMsg, aiMsg]);
-    setInput('');
+    setMessages((prev) => [...prev, aiMsg]);
+    speak(replyText, resolvedLang, audioUrl);
+
+    if (local.suggestions[0] && /\b(add|order|kawo|sayi|biyu|two)\b/i.test(trimmed)) {
+      const qty = /\b(biyu|two|2)\b/i.test(trimmed) ? 2 : 1;
+      onAddToCart(local.suggestions[0], qty, []);
+    }
+  };
+
+  const handleSend = (e: React.FormEvent) => {
+    e.preventDefault();
+    void submitQuery(input);
+  };
+
+  const toggleMic = () => {
+    const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          sender: 'ai',
+          lang: 'en',
+          text: 'Voice input is not supported in this browser; please type your request below.',
+        },
+      ]);
+      return;
+    }
+
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+
+    stopAudio();
+    const rec = new SpeechRec();
+    rec.lang = langMode === 'en' ? 'en-NG' : 'ha-NG';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript ?? '';
+      setIsListening(false);
+      if (transcript) void submitQuery(transcript);
+    };
+    rec.onerror = () => setIsListening(false);
+    rec.onend = () => setIsListening(false);
+
+    recognitionRef.current = rec;
+    setIsListening(true);
+    rec.start();
   };
 
   return (
@@ -104,26 +315,54 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
           Order with AI
         </button>
       ) : (
-        <div className="flex h-[460px] w-[340px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl sm:w-[370px]">
+        <div className="flex h-[480px] w-[340px] flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl sm:w-[375px]">
           {/* Header */}
           <div className="flex items-center justify-between bg-[#1E2528] px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <MessageCircle className="h-4 w-4 text-[#F2B705]" />
               <div>
-                <p className="text-xs font-extrabold">7080 AI Order Assistant</p>
+                <p className="text-xs font-extrabold">
+                  7080 AI Order Assistant {isSpeaking ? '• Speaking' : ''}
+                </p>
                 <p className="text-[10px] text-gray-300">
-                  {availableToday.length} items available today
+                  {availableToday.length} items • Hausa & English
                 </p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              className="rounded p-1 text-gray-300 hover:bg-white/10"
-              aria-label="Close AI Chat"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <select
+                aria-label="Language mode"
+                value={langMode}
+                onChange={(e) => setLangMode(e.target.value as LangMode)}
+                className="rounded bg-white/10 px-1.5 py-1 text-[11px] text-white outline-none"
+              >
+                <option value="auto" className="text-black">Auto</option>
+                <option value="ha" className="text-black">Hausa</option>
+                <option value="en" className="text-black">EN</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  if (voiceEnabled) stopAudio();
+                  setVoiceEnabled((v) => !v);
+                }}
+                className="rounded p-1 text-gray-300 hover:bg-white/10"
+                aria-label={voiceEnabled ? 'Mute AI voice' : 'Unmute AI voice'}
+              >
+                {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  stopAudio();
+                  setIsOpen(false);
+                }}
+                className="rounded p-1 text-gray-300 hover:bg-white/10"
+                aria-label="Close AI Chat"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Messages */}
@@ -172,18 +411,31 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
                 )}
               </div>
             ))}
+            <div ref={bottomRef} />
           </div>
 
           {/* Input */}
           <form
             onSubmit={handleSend}
-            className="flex items-center gap-2 border-t border-gray-200 bg-white p-2.5"
+            className="flex items-center gap-1.5 border-t border-gray-200 bg-white p-2.5"
           >
+            <button
+              type="button"
+              onClick={toggleMic}
+              className={`rounded-xl p-2 ${
+                isListening
+                  ? 'bg-[#A61C28] text-white'
+                  : 'bg-gray-100 text-[#1E2528] hover:bg-gray-200'
+              }`}
+              aria-label={isListening ? 'Stop listening' : 'Start voice input'}
+            >
+              {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            </button>
             <input
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="e.g. Jollof under ₦3000 or meat pie..."
+              placeholder="e.g. Ina son Jollof ko ₦3000..."
               className="flex-1 rounded-xl border border-gray-200 px-3 py-2 text-xs outline-none focus:border-[#F2B705]"
             />
             <button
