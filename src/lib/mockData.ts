@@ -25,6 +25,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 35,
     preparationTimeMins: 10,
+    imageUrl: '/menu/jollof.png',
     tags: ['popular', 'spicy'],
     modifiers: [
       { id: 'mod-chicken', name: 'Grilled Chicken', price: 2000 },
@@ -41,6 +42,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 24,
     preparationTimeMins: 10,
+    imageUrl: '/menu/fried-rice.png',
     tags: ['popular'],
     modifiers: [
       { id: 'mod-chicken', name: 'Grilled Chicken', price: 2000 },
@@ -56,6 +58,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 18,
     preparationTimeMins: 12,
+    imageUrl: '/menu/tuwo.png',
     tags: ['traditional'],
     modifiers: [
       { id: 'mod-beef', name: 'Extra Beef', price: 1200 },
@@ -71,6 +74,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 40,
     preparationTimeMins: 2,
+    imageUrl: '/menu/meat-pie.png',
     tags: ['fresh', 'popular'],
   },
   {
@@ -82,6 +86,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 20,
     preparationTimeMins: 1,
+    imageUrl: '/menu/bread.png',
     tags: ['bakery'],
   },
   {
@@ -93,6 +98,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 12,
     preparationTimeMins: 15,
+    imageUrl: '/menu/wings.png',
     tags: ['spicy'],
   },
   {
@@ -104,6 +110,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: true,
     stockRemaining: 50,
     preparationTimeMins: 1,
+    imageUrl: '/menu/zobo.png',
     tags: ['cold'],
   },
   {
@@ -115,6 +122,7 @@ export const MOCK_MENU_ITEMS: MenuItem[] = [
     isAvailableToday: false, // Sold out / unavailable today (tests AI & filter!)
     stockRemaining: 0,
     preparationTimeMins: 20,
+    imageUrl: '/menu/egusi.png',
     tags: ['traditional'],
   },
 ];
