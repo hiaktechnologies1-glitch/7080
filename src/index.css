@@ -54,7 +54,28 @@
   }
 
   .skeleton-pill {
-    @apply skeleton-shimmer rounded-full;
+    border-radius: 9999px;
+    background: linear-gradient(
+      90deg,
+      rgba(242, 183, 5, 0.08) 0%,
+      rgba(255, 253, 249, 0.92) 45%,
+      rgba(242, 183, 5, 0.18) 55%,
+      rgba(242, 183, 5, 0.08) 100%
+    );
+    background-size: 200% 100%;
+    animation: bakery-shimmer 1.5s ease-in-out infinite;
+  }
+
+  .dark .skeleton-pill {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(242, 183, 5, 0.16) 45%,
+      rgba(255, 255, 255, 0.09) 55%,
+      rgba(255, 255, 255, 0.05) 100%
+    );
+    background-size: 200% 100%;
+    animation: bakery-shimmer 1.5s ease-in-out infinite;
   }
 }
 
