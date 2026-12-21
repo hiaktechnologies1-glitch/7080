@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  MessageCircle,
   Mic,
   MicOff,
   RotateCcw,
@@ -235,7 +236,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isOpen]);
 
-  const stopVoice = () => {
+  const stopAudio = () => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -262,7 +263,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     }
   };
 
-  const speakWithBrowserFallback = (text: string, lang: 'en' | 'ha') => {
+  const speakBrowserFallback = (text: string, lang: 'en' | 'ha') => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const spokenText = text.replace(/₦/g, 'Naira ').replace(/[•*]/g, ' ').trim();
     window.speechSynthesis.resume();
@@ -291,31 +292,28 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     }, 50);
   };
 
-  const speakMessage = async (
+  const speak = async (
     text: string,
     lang: 'en' | 'ha',
     existingAudioSrc?: string
   ): Promise<string | undefined> => {
     if (!voiceEnabled) return existingAudioSrc;
-    stopVoice();
+    stopAudio();
 
     const cacheKey = `${lang}:${text}`;
     const cached = existingAudioSrc || audioCacheRef.current.get(cacheKey);
-    if (cached) {
-      const ok = await playAudioSrc(cached);
-      if (ok) return cached;
+    if (cached && (await playAudioSrc(cached))) {
+      return cached;
     }
 
     const proxyUrl =
       (import.meta.env.VITE_TTS_PROXY_URL as string | undefined) || '/api/tts';
-
     try {
       const res = await fetch(proxyUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text, lang }),
       });
-
       if (res.ok) {
         const data = await res.json();
         const src =
@@ -324,18 +322,16 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
             : typeof data?.audioBase64 === 'string'
               ? `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`
               : undefined;
-
         if (src) {
           audioCacheRef.current.set(cacheKey, src);
-          const ok = await playAudioSrc(src);
-          if (ok) return src;
+          if (await playAudioSrc(src)) return src;
         }
       }
     } catch {
-      // Offline or unconfigured proxy -> browser fallback
+      // Fallback to browser TTS if proxy is offline or unconfigured
     }
 
-    speakWithBrowserFallback(text, lang);
+    speakBrowserFallback(text, lang);
     return undefined;
   };
 
@@ -401,11 +397,8 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     isSummary = false
   ) => {
     const msgId = `ai-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      { id: msgId, sender: 'ai', text, lang, isSummary },
-    ]);
-    const audioSrc = await speakMessage(text, lang);
+    setMessages((prev) => [...prev, { id: msgId, sender: 'ai', text, lang, isSummary }]);
+    const audioSrc = await speak(text, lang);
     if (audioSrc) {
       setMessages((prev) =>
         prev.map((m) => (m.id === msgId ? { ...m, audioSrc } : m))
@@ -417,16 +410,18 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     const trimmed = rawText.trim();
     if (!trimmed) return;
 
-    const lang: 'en' | 'ha' = langMode === 'auto' ? (detectHausa(trimmed) ? 'ha' : 'en') : langMode;
+    const resolvedLang: 'en' | 'ha' =
+      langMode === 'auto' ? (detectHausa(trimmed) ? 'ha' : 'en') : langMode;
+
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang },
+      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang: resolvedLang },
     ]);
     setInput('');
 
     let nextStage = stage;
     let nextDraft: DraftOrder = { ...draft };
-    let aiText = '';
+    let replyText = '';
     let isSummary = false;
 
     if (stage === 'idle') {
@@ -435,15 +430,15 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
         nextDraft = { quantity: qty, modifiers: [] };
         nextStage = 'awaiting_rice_type';
         const names = riceItems.map((r) => r.name).join(', ');
-        aiText =
-          lang === 'ha'
+        replyText =
+          resolvedLang === 'ha'
             ? `Wane irin shinkafa kake so yau? Muna da ${names}.`
             : `Which kind of rice would you like today? We have ${names}.`;
       } else {
         const picked = matchSpecificDish(trimmed) ?? riceItems[0] ?? availableToday[0];
         if (!picked) {
-          aiText =
-            lang === 'ha'
+          replyText =
+            resolvedLang === 'ha'
               ? 'Yi hakuri, babu abinci a shirye yau. Kira 09153284938.'
               : 'Sorry, no kitchen items are marked available right now. Call 09153284938.';
         } else {
@@ -451,40 +446,40 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
           nextDraft = { mainItem: picked, quantity: qty, modifiers: inlineMods };
           if (inlineMods.length > 0 || !(picked.modifiers?.length)) {
             nextStage = 'awaiting_drink';
-            aiText = buildDrinkPrompt(lang);
+            replyText = buildDrinkPrompt(resolvedLang);
           } else {
             nextStage = 'awaiting_protein';
-            aiText = buildProteinPrompt(picked, lang);
+            replyText = buildProteinPrompt(picked, resolvedLang);
           }
         }
       }
     } else if (stage === 'awaiting_rice_type') {
       const picked = matchSpecificDish(trimmed) ?? riceItems[0];
       if (!picked) {
-        aiText =
-          lang === 'ha'
+        replyText =
+          resolvedLang === 'ha'
             ? 'Ba ni da tabbas. Ku fadi Jollof rice ko Fried rice.'
             : 'Please say Jollof rice or Fried rice so I can match today’s batch.';
       } else {
         nextDraft = { ...draft, mainItem: picked, modifiers: [] };
         nextStage = picked.modifiers?.length ? 'awaiting_protein' : 'awaiting_drink';
-        aiText = picked.modifiers?.length
-          ? buildProteinPrompt(picked, lang)
-          : buildDrinkPrompt(lang);
+        replyText = picked.modifiers?.length
+          ? buildProteinPrompt(picked, resolvedLang)
+          : buildDrinkPrompt(resolvedLang);
       }
     } else if (stage === 'awaiting_protein') {
       const pickedMods = matchModifiersFromMenu(trimmed, draft.mainItem);
       if (pickedMods.length > 0) {
         nextDraft.modifiers = pickedMods;
         nextStage = 'awaiting_drink';
-        aiText = buildDrinkPrompt(lang);
+        replyText = buildDrinkPrompt(resolvedLang);
       } else if (isNegative(trimmed) || isAffirmative(trimmed)) {
         nextStage = 'awaiting_drink';
-        aiText = buildDrinkPrompt(lang);
+        replyText = buildDrinkPrompt(resolvedLang);
       } else {
         const opts = (draft.mainItem?.modifiers ?? []).map((m) => m.name).join(', ');
-        aiText =
-          lang === 'ha'
+        replyText =
+          resolvedLang === 'ha'
             ? `Kari da ke akwai: ${opts}. Zabi daya ko ce "babu kari".`
             : `Available proteins: ${opts}. Pick one or say "no extra".`;
       }
@@ -505,21 +500,21 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
         }
       }
       nextStage = 'awaiting_payment';
-      aiText =
-        lang === 'ha'
+      replyText =
+        resolvedLang === 'ha'
           ? 'Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?'
           : 'How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?';
     } else if (stage === 'awaiting_payment') {
       nextDraft.paymentMethod = parsePaymentChoice(trimmed) ?? 'paystack';
       nextStage = 'awaiting_confirm';
-      aiText = buildFinalSummary(nextDraft, lang);
+      replyText = buildFinalSummary(nextDraft, resolvedLang);
       isSummary = true;
     } else if (stage === 'awaiting_confirm') {
       if (isNegative(trimmed)) {
         nextStage = 'idle';
         nextDraft = { quantity: 1, modifiers: [] };
-        aiText =
-          lang === 'ha'
+        replyText =
+          resolvedLang === 'ha'
             ? 'An soke odar. Me kake son farawa da shi?'
             : 'Order cancelled. What would you like to start with?';
       } else if (nextDraft.mainItem) {
@@ -528,8 +523,8 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
           onAddToCart(nextDraft.drinkItem, 1, []);
         }
         const total = computeTotal(nextDraft);
-        aiText =
-          lang === 'ha'
+        replyText =
+          resolvedLang === 'ha'
             ? `An tabbatar da oda (${formatNaira(total)}) kuma an saka a kwando.`
             : `Order confirmed (${formatNaira(total)}) and added to your cart.`;
         nextStage = 'idle';
@@ -539,7 +534,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
 
     setStage(nextStage);
     setDraft(nextDraft);
-    await appendAndSpeakAi(aiText, lang, isSummary);
+    await appendAndSpeakAi(replyText, resolvedLang, isSummary);
   };
 
   const handleConfirmSummary = async () => {
@@ -562,8 +557,10 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
   const toggleMic = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
-      const msg = 'Voice input is not supported here; please type your reply below.';
-      void appendAndSpeakAi(msg, 'en');
+      void appendAndSpeakAi(
+        'Voice input is not supported in this browser; please type your request below.',
+        'en'
+      );
       return;
     }
 
@@ -573,7 +570,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
       return;
     }
 
-    stopVoice();
+    stopAudio();
     const rec = new SpeechRec();
     rec.lang = langMode === 'en' ? 'en-NG' : 'ha-NG';
     rec.interimResults = false;
@@ -597,40 +594,43 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full bg-[#A61C28] px-4 py-3 text-sm font-bold text-white shadow-xl transition hover:bg-[#F2B705] hover:text-[#1E2528]"
+          className="inline-flex items-center gap-2 rounded-full bg-[#F2B705] px-4 py-3 text-sm font-extrabold text-[#1E2528] shadow-xl transition hover:-translate-y-0.5 hover:bg-[#A61C28] hover:text-white"
         >
-          <Sparkles className="h-4 w-4 text-[#F2B705]" />
+          <Sparkles className="h-4 w-4" />
           Order with AI
         </button>
       ) : (
-        <div className="flex h-[500px] w-[345px] flex-col overflow-hidden rounded-3xl border border-amber-900/15 bg-[#FFFDF9] shadow-2xl dark:border-white/15 dark:bg-[#242C30] sm:w-[380px]">
-          <div className="flex items-center justify-between bg-gradient-to-r from-[#A61C28] to-[#87141E] px-4 py-3 text-white">
-            <div>
-              <p className="text-xs font-extrabold">
-                7080 Voice AI {isSpeaking ? '• Speaking Voice' : ''}
-              </p>
-              <p className="text-[10px] text-amber-100/90">
-                Voice-guided ordering • Hausa &amp; English
-              </p>
+        <div className="flex h-[490px] w-[340px] flex-col overflow-hidden rounded-2xl border border-amber-900/15 bg-[#FFFDF9] shadow-2xl dark:border-white/15 dark:bg-[#1C2226] sm:w-[375px]">
+          <div className="flex items-center justify-between bg-[#1E2528] px-4 py-3 text-white">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="h-4 w-4 text-[#F2B705]" />
+              <div>
+                <p className="text-xs font-extrabold">
+                  7080 Voice AI {isSpeaking ? '• Speaking' : ''}
+                </p>
+                <p className="text-[10px] text-amber-200">
+                  {availableToday.length} items • 09153284938
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-1">
               <select
                 aria-label="Language mode"
                 value={langMode}
                 onChange={(e) => setLangMode(e.target.value as LangMode)}
-                className="rounded-lg bg-white/15 px-1.5 py-1 text-[11px] font-semibold text-white outline-none"
+                className="rounded bg-white/10 px-1.5 py-1 text-[11px] text-white outline-none"
               >
-                <option value="auto" className="text-[#1E2528]">Auto</option>
-                <option value="ha" className="text-[#1E2528]">Hausa</option>
-                <option value="en" className="text-[#1E2528]">EN</option>
+                <option value="auto" className="text-black">Auto</option>
+                <option value="ha" className="text-black">Hausa</option>
+                <option value="en" className="text-black">EN</option>
               </select>
               <button
                 type="button"
                 onClick={() => {
-                  if (voiceEnabled) stopVoice();
+                  if (voiceEnabled) stopAudio();
                   setVoiceEnabled((v) => !v);
                 }}
-                className="rounded-lg p-1 text-white/90 hover:bg-white/15"
+                className="rounded p-1 text-gray-300 hover:bg-white/10"
                 aria-label={voiceEnabled ? 'Mute AI voice' : 'Unmute AI voice'}
               >
                 {voiceEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
@@ -638,10 +638,10 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  stopVoice();
+                  stopAudio();
                   setOpen(false);
                 }}
-                className="rounded-lg p-1 text-white/90 hover:bg-white/15"
+                className="rounded p-1 text-gray-300 hover:bg-white/10"
                 aria-label="Close AI Chat"
               >
                 <X className="h-4 w-4" />
@@ -649,26 +649,28 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
             </div>
           </div>
 
-          <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF6EE] p-3 dark:bg-[#1B2124]">
+          <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF6EE] p-3 dark:bg-[#14191C]">
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
+                className={`flex flex-col ${
+                  msg.sender === 'user' ? 'items-end' : 'items-start'
+                }`}
               >
                 <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  className={`max-w-[86%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
                     msg.sender === 'user'
                       ? 'bg-[#A61C28] text-white'
                       : msg.isSummary
                         ? 'border-2 border-[#F2B705] bg-[#FFFDF9] font-semibold text-[#1E2528] shadow-sm dark:bg-[#242C30] dark:text-[#F8F5EE]'
-                        : 'border border-amber-900/10 bg-white text-[#1E2528] dark:border-white/10 dark:bg-[#242C30] dark:text-[#F8F5EE]'
+                        : 'border border-amber-900/10 bg-[#FFFDF9] text-[#1E2528] dark:border-white/10 dark:bg-[#242C30] dark:text-[#F8F5EE]'
                   }`}
                 >
                   <p>{msg.text}</p>
                   {msg.sender === 'ai' && (
                     <button
                       type="button"
-                      onClick={() => void speakMessage(msg.text, msg.lang, msg.audioSrc)}
+                      onClick={() => void speak(msg.text, msg.lang, msg.audioSrc)}
                       className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#A61C28] hover:underline dark:text-[#F2B705]"
                     >
                       <RotateCcw className="h-3 w-3" />
@@ -702,15 +704,15 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               e.preventDefault();
               void submitQuery(input);
             }}
-            className="flex items-center gap-1.5 border-t border-amber-900/10 bg-[#FFFDF9] p-2.5 dark:border-white/10 dark:bg-[#242C30]"
+            className="flex items-center gap-1.5 border-t border-amber-900/10 bg-[#FFFDF9] p-2.5 dark:border-white/10 dark:bg-[#1C2226]"
           >
             <button
               type="button"
               onClick={toggleMic}
-              className={`rounded-xl p-2 ${
+              className={`rounded-xl p-2 transition ${
                 isListening
                   ? 'bg-[#A61C28] text-white'
-                  : 'bg-[#FAF6EE] text-[#1E2528] hover:bg-[#F2B705]/25 dark:bg-[#1B2124] dark:text-[#F8F5EE]'
+                  : 'bg-amber-100 text-[#1E2528] hover:bg-[#F2B705]/40 dark:bg-[#242C30] dark:text-[#F8F5EE]'
               }`}
               aria-label={isListening ? 'Stop listening' : 'Start voice input'}
             >
@@ -720,12 +722,12 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Speak or type: Ina son shinkafa..."
+              placeholder="e.g. Ina son Jollof ko ₦3000..."
               className="flex-1 rounded-xl border border-amber-900/15 bg-white px-3 py-2 text-xs text-[#1E2528] outline-none focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#F2B705] p-2 text-[#1E2528] transition hover:brightness-95"
+              className="rounded-xl bg-[#A61C28] p-2 text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
