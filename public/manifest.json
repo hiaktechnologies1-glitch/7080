@@ -1,0 +1,25 @@
+{
+  "name": "7080 Foods & Bakery",
+  "short_name": "7080 Bakery",
+  "description": "Fresh kitchen meals, daily loaves, prepaid ordering, and Hausa/English voice AI ordering.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF6EE",
+  "theme_color": "#A61C28",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
