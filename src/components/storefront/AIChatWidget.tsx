@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
-  MessageCircle,
   Mic,
   MicOff,
-  PlusCircle,
+  RotateCcw,
   Send,
   Sparkles,
   Volume2,
@@ -15,7 +14,13 @@ import type { MenuItem, MenuModifier } from '../../types/menu';
 import { formatNaira } from '../../lib/payments';
 
 type LangMode = 'auto' | 'en' | 'ha';
-type OrderStage = 'idle' | 'awaiting_protein' | 'awaiting_payment' | 'awaiting_confirm';
+type OrderStage =
+  | 'idle'
+  | 'awaiting_rice_type'
+  | 'awaiting_protein'
+  | 'awaiting_drink'
+  | 'awaiting_payment'
+  | 'awaiting_confirm';
 type PaymentChoice = 'paystack' | 'flutterwave' | 'bank_transfer' | 'cash';
 
 interface AIChatWidgetProps {
@@ -30,13 +35,15 @@ interface ChatMessage {
   sender: 'ai' | 'user';
   text: string;
   lang: 'en' | 'ha';
-  suggestions?: MenuItem[];
+  isSummary?: boolean;
 }
 
 interface DraftOrder {
-  item?: MenuItem;
+  mainItem?: MenuItem;
   quantity: number;
   modifiers: MenuModifier[];
+  drinkItem?: MenuItem;
+  drinkLabel?: string;
   paymentMethod?: PaymentChoice;
 }
 
@@ -61,25 +68,12 @@ interface SpeechRecognitionInstance {
 const HAUSA_MARKERS = [
   'ina', 'sannu', 'nawa', 'akwai', 'naira', 'kudi', 'biya', 'kawo', 'ci',
   'abinci', 'shinkafa', 'tuwo', 'miya', 'don', 'allah', 'yau', 'gobe', 'na gode',
-  'dan', 'nama', 'kifi', 'kwai', 'kaza', 'ee', 'a a',
+  'dan', 'nama', 'kifi', 'kwai', 'kaza', 'ruwa', 'lemun', 'ee', 'a a',
 ];
 
 function detectHausa(input: string): boolean {
   const lower = input.toLowerCase();
   return HAUSA_MARKERS.some((word) => new RegExp(`\\b${word}\\b`, 'i').test(lower));
-}
-
-function formatNairaHausa(amount: number): string {
-  const map: Record<number, string> = {
-    700: 'dari bakwai',
-    800: 'dari takwas',
-    1500: 'dubu daya da dari biyar',
-    2200: 'dubu biyu da dari biyu',
-    2500: 'dubu biyu da dari biyar',
-    2800: 'dubu biyu da dari takwas',
-    3500: 'dubu uku da dari biyar',
-  };
-  return map[amount] ?? `Naira ${amount.toLocaleString()}`;
 }
 
 function extractQuantity(input: string): number {
@@ -92,6 +86,25 @@ function extractQuantity(input: string): number {
   return match ? Math.max(1, Math.min(20, Number(match[1]))) : 1;
 }
 
+function isGenericRiceRequest(input: string): boolean {
+  const lower = input.toLowerCase();
+  const hasRice = /\b(rice|shinkafa)\b/.test(lower);
+  const specific = /\b(jollof|fried|coconut|ofada|white\s*rice|beans)\b/.test(lower);
+  return hasRice && !specific;
+}
+
+function isNegative(input: string): boolean {
+  return /\b(no|nope|none|nothing|skip|a'a|a a|ba komai|babu|cancel)\b/i.test(
+    input.toLowerCase()
+  );
+}
+
+function isAffirmative(input: string): boolean {
+  return /\b(yes|yeah|yep|ok|okay|confirm|proceed|ee|na yarda|yi|kawo|add)\b/i.test(
+    input.toLowerCase()
+  );
+}
+
 function parsePaymentChoice(input: string): PaymentChoice | undefined {
   const lower = input.toLowerCase();
   if (/\b(paystack|card|kati)\b/.test(lower)) return 'paystack';
@@ -99,16 +112,6 @@ function parsePaymentChoice(input: string): PaymentChoice | undefined {
   if (/\b(transfer|bank|canja wuri|asusun)\b/.test(lower)) return 'bank_transfer';
   if (/\b(cash|tsabar|kudi hannu)\b/.test(lower)) return 'cash';
   return undefined;
-}
-
-function isNegative(input: string): boolean {
-  return /\b(no|nope|none|nothing|skip|a'a|a a|ba komai|babu|cancel)\b/i.test(input.toLowerCase());
-}
-
-function isAffirmative(input: string): boolean {
-  return /\b(yes|yeah|yep|ok|okay|confirm|proceed|ee|na yarda|yi|kawo|add)\b/i.test(
-    input.toLowerCase()
-  );
 }
 
 function matchModifiersFromMenu(input: string, item?: MenuItem): MenuModifier[] {
@@ -123,7 +126,8 @@ function matchModifiersFromMenu(input: string, item?: MenuItem): MenuModifier[] 
       .filter((w) => w.length >= 3)
       .some((w) => lower.includes(w));
     const alias =
-      (/\b(nama|beef|meat|kaza|chicken)\b/.test(lower) && /chicken|beef|meat/i.test(modName)) ||
+      (/\b(nama|beef|meat|kaza|chicken)\b/.test(lower) &&
+        /chicken|beef|meat/i.test(modName)) ||
       (/\b(kifi|fish)\b/.test(lower) && /fish/i.test(modName)) ||
       (/\b(kwai|egg)\b/.test(lower) && /egg/i.test(modName)) ||
       (/\b(plantain|doya)\b/.test(lower) && /plantain/i.test(modName));
@@ -168,12 +172,11 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
       id: 'welcome',
       sender: 'ai',
       lang: 'ha',
-      text: 'Sannu! Ni mataimakin 7080 Foods & Bakery. Fadi abin da kake so (misali Jollof rice ko kasafin ₦3,000) da Hausa ko Turanci.',
+      text: 'Sannu! Ni mataimakin murya na 7080 Foods & Bakery. Fadi abin da kake son ci yau.',
     },
   ]);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -186,11 +189,28 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     [menuItems]
   );
 
-  const draftTotal = useMemo(() => {
-    if (!draft.item) return 0;
-    const modSum = draft.modifiers.reduce((s, m) => s + m.price, 0);
-    return (draft.item.price + modSum) * draft.quantity;
-  }, [draft]);
+  const riceItems = useMemo(
+    () => availableToday.filter((item) => /rice|jollof|shinkafa/i.test(item.name)),
+    [availableToday]
+  );
+
+  const drinkItems = useMemo(
+    () =>
+      availableToday.filter((item) =>
+        /drink|soda|water|juice|malt|coke|fanta|pepsi|beverage|lemun|ruwa/i.test(
+          `${item.category} ${item.name}`
+        )
+      ),
+    [availableToday]
+  );
+
+  const computeTotal = (orderDraft: DraftOrder): number => {
+    if (!orderDraft.mainItem) return 0;
+    const modSum = orderDraft.modifiers.reduce((s, m) => s + m.price, 0);
+    const mealTotal = (orderDraft.mainItem.price + modSum) * orderDraft.quantity;
+    const drinkTotal = orderDraft.drinkItem ? orderDraft.drinkItem.price : 0;
+    return mealTotal + drinkTotal;
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -202,7 +222,6 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     return () => {
       window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
       recognitionRef.current?.stop();
-      audioRef.current?.pause();
       window.speechSynthesis.cancel();
     };
   }, []);
@@ -211,221 +230,221 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isOpen]);
 
-  const stopAudio = () => {
-    audioRef.current?.pause();
-    audioRef.current = null;
+  const stopVoice = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsSpeaking(false);
   };
 
-  const speak = (text: string, lang: 'en' | 'ha', audioUrl?: string) => {
-    if (!voiceEnabled) return;
-    stopAudio();
-
-    const spokenText = text.replace(/₦/g, 'Naira ').replace(/[•*]/g, ' ').trim();
-
-    if (audioUrl) {
-      const audio = new Audio(audioUrl);
-      audioRef.current = audio;
-      setIsSpeaking(true);
-      audio.onended = () => setIsSpeaking(false);
-      audio.onerror = () => setIsSpeaking(false);
-      void audio.play().catch(() => setIsSpeaking(false));
+  const speakMessage = (text: string, lang: 'en' | 'ha') => {
+    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return;
     }
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    const spokenText = text.replace(/₦/g, 'Naira ').replace(/[•*]/g, ' ').trim();
+    stopVoice();
     window.speechSynthesis.resume();
+
     const utterance = new SpeechSynthesisUtterance(spokenText);
     const voices = voicesRef.current.length ? voicesRef.current : window.speechSynthesis.getVoices();
-    const targetCode = lang === 'ha' ? 'ha' : 'en-NG';
-    const matchedVoice =
-      voices.find((v) => v.lang.toLowerCase().startsWith(targetCode)) ||
+    const matched =
+      voices.find((v) => v.lang.toLowerCase().startsWith(lang === 'ha' ? 'ha' : 'en-ng')) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en-gb')) ||
       voices.find((v) => v.lang.toLowerCase().startsWith('en'));
-    if (matchedVoice) utterance.voice = matchedVoice;
-    utterance.lang = lang === 'ha' ? 'ha-NG' : 'en-NG';
+
+    if (matched) {
+      utterance.voice = matched;
+      utterance.lang = matched.lang;
+    } else {
+      utterance.lang = lang === 'ha' ? 'en-NG' : 'en-US';
+    }
+
     utterance.rate = 0.96;
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
+
     window.setTimeout(() => {
       window.speechSynthesis.speak(utterance);
     }, 50);
   };
 
-  const findMatches = (query: string): { matches: MenuItem[]; budget: number | null } => {
+  const matchSpecificDish = (query: string): MenuItem | undefined => {
     const q = query.toLowerCase();
-    const budgetMatch = q.replace(/,/g, '').match(/\b(\d{3,6})\b/);
-    const budget = budgetMatch ? Number(budgetMatch[1]) : null;
-
-    let matches = availableToday.filter((item) => {
-      const words = q.split(/\s+/).filter((w) => w.length > 2);
-      const textMatch = words.some(
-        (w) =>
-          item.name.toLowerCase().includes(w) ||
-          item.category.toLowerCase().includes(w) ||
-          item.description.toLowerCase().includes(w)
-      );
-      const budgetOk = budget ? item.price <= budget : true;
-      return textMatch && budgetOk;
+    return availableToday.find((item) => {
+      const tokens = item.name
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((w) => w.length >= 4);
+      return tokens.some((t) => q.includes(t));
     });
-
-    if (matches.length === 0 && budget) {
-      matches = availableToday.filter((item) => item.price <= budget).slice(0, 3);
-    }
-
-    return { matches: matches.slice(0, 3), budget };
   };
 
-  const buildSummaryText = (orderDraft: DraftOrder, lang: 'en' | 'ha'): string => {
-    if (!orderDraft.item) return '';
-    const modSum = orderDraft.modifiers.reduce((s, m) => s + m.price, 0);
-    const total = (orderDraft.item.price + modSum) * orderDraft.quantity;
-    const extras =
+  const buildProteinPrompt = (item: MenuItem, lang: 'en' | 'ha'): string => {
+    const mods = item.modifiers ?? [];
+    if (mods.length === 0) {
+      return lang === 'ha'
+        ? `Na dauki ${item.name}. Kana bukatar ruwa ko abin sha (kamar Coke, Fanta, ko Malt)?`
+        : `Got ${item.name}. Would you like water or a soft drink to go with it?`;
+    }
+    const modNames = mods.map((m) => m.name).join(', ');
+    return lang === 'ha'
+      ? `Na rubuta ${item.name}. Kana son kari kamar ${modNames}, ko ba tare da kari ba?`
+      : `Noted: ${item.name}. Would you like any protein—such as ${modNames}—or no extra?`;
+  };
+
+  const buildDrinkPrompt = (lang: 'en' | 'ha'): string => {
+    const names =
+      drinkItems.length > 0
+        ? drinkItems.map((d) => d.name).join(', ')
+        : 'bottled water, Coke, Fanta, or Malt';
+    return lang === 'ha'
+      ? `Kana kuma bukatar ruwa ko lemu mai sanyi kamar ${names}?`
+      : `Would you also like water or a soft drink—such as ${names}?`;
+  };
+
+  const buildFinalSummary = (orderDraft: DraftOrder, lang: 'en' | 'ha'): string => {
+    if (!orderDraft.mainItem) return '';
+    const proteinLine =
       orderDraft.modifiers.length > 0
         ? orderDraft.modifiers.map((m) => m.name).join(', ')
         : lang === 'ha'
           ? 'Babu kari'
-          : 'No extra protein';
-    const payment = orderDraft.paymentMethod
+          : 'No protein add-on';
+    const drinkLine = orderDraft.drinkItem
+      ? orderDraft.drinkItem.name
+      : orderDraft.drinkLabel || (lang === 'ha' ? 'Babu abin sha' : 'No drink');
+    const paymentLine = orderDraft.paymentMethod
       ? formatPaymentLabel(orderDraft.paymentMethod, lang)
       : 'Paystack';
+    const total = computeTotal(orderDraft);
 
     if (lang === 'ha') {
-      return `Takaitaccen oda: ${orderDraft.quantity}x ${orderDraft.item.name} • Kari: ${extras} • Biya: ${payment} • Jimilla: ${formatNaira(total)}. Ku danna Confirm & Add.`;
+      return `Ga takaitaccen odar ku: ${orderDraft.quantity}x ${orderDraft.mainItem.name} • Kari: ${proteinLine} • Abin sha: ${drinkLine} • Biya: ${paymentLine} • Jimilla: ${formatNaira(total)}. Ku ce "Ee" ko danna Confirm don saka a kwando.`;
     }
-    return `Order summary: ${orderDraft.quantity}x ${orderDraft.item.name} • Add-ons: ${extras} • Payment: ${payment} • Total: ${formatNaira(total)}. Tap Confirm & Add to place in your cart.`;
-  };
-
-  const selectItemForDraft = (item: MenuItem, lang: 'en' | 'ha', qty = 1) => {
-    const mods = item.modifiers ?? [];
-    setDraft({ item, quantity: qty, modifiers: [] });
-    if (mods.length > 0) {
-      setStage('awaiting_protein');
-      const optionList = mods.map((m) => `${m.name} (+${formatNaira(m.price)})`).join(', ');
-      const reply =
-        lang === 'ha'
-          ? `Madalla, ${qty}x ${item.name}. Kana son kari kamar ${optionList}, ko babu kari?`
-          : `Great, ${qty}x ${item.name}. Would you like any protein or add-on—like ${optionList}—or no extra?`;
-      setMessages((prev) => [
-        ...prev,
-        { id: `ai-${Date.now()}`, sender: 'ai', text: reply, lang },
-      ]);
-      speak(reply, lang);
-    } else {
-      setStage('awaiting_payment');
-      const reply =
-        lang === 'ha'
-          ? `Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?`
-          : `How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?`;
-      setMessages((prev) => [
-        ...prev,
-        { id: `ai-${Date.now()}`, sender: 'ai', text: reply, lang },
-      ]);
-      speak(reply, lang);
-    }
+    return `Final order summary: ${orderDraft.quantity}x ${orderDraft.mainItem.name} • Protein: ${proteinLine} • Drink: ${drinkLine} • Payment: ${paymentLine} • Total: ${formatNaira(total)}. Say "Yes" or tap Confirm to add to your cart.`;
   };
 
   const submitQuery = async (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed) return;
 
-    const resolvedLang: 'en' | 'ha' =
-      langMode === 'auto' ? (detectHausa(trimmed) ? 'ha' : 'en') : langMode;
-
+    const lang: 'en' | 'ha' = langMode === 'auto' ? (detectHausa(trimmed) ? 'ha' : 'en') : langMode;
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang: resolvedLang },
+      { id: `u-${Date.now()}`, sender: 'user', text: trimmed, lang },
     ]);
     setInput('');
 
-    let replyText = '';
-    let suggestions: MenuItem[] | undefined;
     let nextStage = stage;
     let nextDraft: DraftOrder = { ...draft };
+    let aiText = '';
+    let isSummary = false;
 
     if (stage === 'idle') {
-      const { matches, budget } = findMatches(trimmed);
-      if (matches.length === 0) {
-        suggestions = availableToday.slice(0, 3);
-        replyText =
-          resolvedLang === 'ha'
-            ? 'Ga abubuwan da ke akwai yau. Zabi daya ko fadi sunan abincin:'
-            : 'Here are fresh items available today. Pick one or tell me what you want:';
-      } else if (matches.length === 1 && !budget) {
-        const picked = matches[0];
-        const qty = extractQuantity(trimmed);
-        const inlineMods = matchModifiersFromMenu(trimmed, picked);
-        nextDraft = { item: picked, quantity: qty, modifiers: inlineMods };
-
-        if (inlineMods.length === 0 && picked.modifiers?.length) {
-          const opts = picked.modifiers.map((m) => `${m.name} (+${formatNaira(m.price)})`).join(', ');
-          nextStage = 'awaiting_protein';
-          replyText =
-            resolvedLang === 'ha'
-              ? `Madalla, ${qty}x ${picked.name}. Kana son kari kamar ${opts}, ko babu kari?`
-              : `Great, ${qty}x ${picked.name}. Would you like a protein/add-on—like ${opts}—or no extra?`;
-        } else {
-          nextStage = 'awaiting_payment';
-          replyText =
-            resolvedLang === 'ha'
-              ? 'Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?'
-              : 'How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?';
-        }
+      const qty = extractQuantity(trimmed);
+      if (isGenericRiceRequest(trimmed) && riceItems.length > 1) {
+        nextDraft = { quantity: qty, modifiers: [] };
+        nextStage = 'awaiting_rice_type';
+        const names = riceItems.map((r) => r.name).join(', ');
+        aiText =
+          lang === 'ha'
+            ? `Wane irin shinkafa kake so yau? Muna da ${names}.`
+            : `Which kind of rice would you like today? We have ${names}.`;
       } else {
-        suggestions = matches;
-        replyText = budget
-          ? resolvedLang === 'ha'
-            ? `A karkashin ${formatNairaHausa(budget)}, wadannan na nan yau:`
-            : `Within ${formatNaira(budget)}, these items are available today:`
-          : resolvedLang === 'ha'
-            ? 'Wadannan abubuwa na nan yau. Danna Add ko zabi daya:'
-            : 'These items are available today. Tap Add or pick one:';
+        const picked = matchSpecificDish(trimmed) ?? riceItems[0] ?? availableToday[0];
+        if (!picked) {
+          aiText =
+            lang === 'ha'
+              ? 'Yi hakuri, babu abinci a shirye yau. Kira 09153284938.'
+              : 'Sorry, no kitchen items are marked available right now. Call 09153284938.';
+        } else {
+          const inlineMods = matchModifiersFromMenu(trimmed, picked);
+          nextDraft = { mainItem: picked, quantity: qty, modifiers: inlineMods };
+          if (inlineMods.length > 0 || !(picked.modifiers?.length)) {
+            nextStage = 'awaiting_drink';
+            aiText = buildDrinkPrompt(lang);
+          } else {
+            nextStage = 'awaiting_protein';
+            aiText = buildProteinPrompt(picked, lang);
+          }
+        }
+      }
+    } else if (stage === 'awaiting_rice_type') {
+      const picked = matchSpecificDish(trimmed) ?? riceItems[0];
+      if (!picked) {
+        aiText =
+          lang === 'ha'
+            ? 'Ba ni da tabbas. Ku fadi Jollof rice ko Fried rice.'
+            : 'Please say Jollof rice or Fried rice so I can match today’s batch.';
+      } else {
+        nextDraft = { ...draft, mainItem: picked, modifiers: [] };
+        nextStage = picked.modifiers?.length ? 'awaiting_protein' : 'awaiting_drink';
+        aiText = picked.modifiers?.length
+          ? buildProteinPrompt(picked, lang)
+          : buildDrinkPrompt(lang);
       }
     } else if (stage === 'awaiting_protein') {
-      const pickedMods = matchModifiersFromMenu(trimmed, draft.item);
+      const pickedMods = matchModifiersFromMenu(trimmed, draft.mainItem);
       if (pickedMods.length > 0) {
         nextDraft.modifiers = pickedMods;
-        nextStage = 'awaiting_payment';
-        replyText =
-          resolvedLang === 'ha'
-            ? 'Na rubuta. Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?'
-            : 'Got it. How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?';
+        nextStage = 'awaiting_drink';
+        aiText = buildDrinkPrompt(lang);
       } else if (isNegative(trimmed) || isAffirmative(trimmed)) {
-        nextStage = 'awaiting_payment';
-        replyText =
-          resolvedLang === 'ha'
-            ? 'Babu matsala. Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?'
-            : 'No extra added. How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?';
+        nextStage = 'awaiting_drink';
+        aiText = buildDrinkPrompt(lang);
       } else {
-        const opts = (draft.item?.modifiers ?? [])
-          .map((m) => `${m.name} (+${formatNaira(m.price)})`)
-          .join(', ');
-        replyText =
-          resolvedLang === 'ha'
-            ? `Kari da ke akwai yau: ${opts}. Zabi daya ko ce "babu kari".`
-            : `Available add-ons today: ${opts}. Pick one or say "no extra".`;
+        const opts = (draft.mainItem?.modifiers ?? []).map((m) => m.name).join(', ');
+        aiText =
+          lang === 'ha'
+            ? `Kari da ke akwai: ${opts}. Zabi daya ko ce "babu kari".`
+            : `Available proteins: ${opts}. Pick one or say "no extra".`;
       }
+    } else if (stage === 'awaiting_drink') {
+      if (!isNegative(trimmed)) {
+        const matchedDrink = drinkItems.find((d) =>
+          d.name
+            .toLowerCase()
+            .split(/\s+/)
+            .filter((w) => w.length >= 3)
+            .some((t) => trimmed.toLowerCase().includes(t))
+        );
+        if (matchedDrink) {
+          nextDraft.drinkItem = matchedDrink;
+          nextDraft.drinkLabel = matchedDrink.name;
+        } else if (/\b(water|ruwa|coke|fanta|pepsi|malt|drink|lemu)\b/i.test(trimmed)) {
+          nextDraft.drinkLabel = trimmed;
+        }
+      }
+      nextStage = 'awaiting_payment';
+      aiText =
+        lang === 'ha'
+          ? 'Yaya za ka biya? Paystack, Flutterwave, Bank Transfer, ko Cash?'
+          : 'How would you like to pay—Paystack, Flutterwave, Bank Transfer, or Cash?';
     } else if (stage === 'awaiting_payment') {
       nextDraft.paymentMethod = parsePaymentChoice(trimmed) ?? 'paystack';
       nextStage = 'awaiting_confirm';
-      replyText = buildSummaryText(nextDraft, resolvedLang);
+      aiText = buildFinalSummary(nextDraft, lang);
+      isSummary = true;
     } else if (stage === 'awaiting_confirm') {
       if (isNegative(trimmed)) {
         nextStage = 'idle';
         nextDraft = { quantity: 1, modifiers: [] };
-        replyText =
-          resolvedLang === 'ha'
+        aiText =
+          lang === 'ha'
             ? 'An soke odar. Me kake son farawa da shi?'
-            : 'Order cleared. Which meal would you like to start with?';
-      } else if (nextDraft.item) {
-        onAddToCart(nextDraft.item, nextDraft.quantity, nextDraft.modifiers);
-        replyText =
-          resolvedLang === 'ha'
-            ? `An saka ${nextDraft.quantity}x ${nextDraft.item.name} (${formatNaira(draftTotal)}) a kwando.`
-            : `Added ${nextDraft.quantity}x ${nextDraft.item.name} (${formatNaira(draftTotal)}) to your cart.`;
+            : 'Order cancelled. What would you like to start with?';
+      } else if (nextDraft.mainItem) {
+        onAddToCart(nextDraft.mainItem, nextDraft.quantity, nextDraft.modifiers);
+        if (nextDraft.drinkItem) {
+          onAddToCart(nextDraft.drinkItem, 1, []);
+        }
+        const total = computeTotal(nextDraft);
+        aiText =
+          lang === 'ha'
+            ? `An tabbatar da oda (${formatNaira(total)}) kuma an saka a kwando.`
+            : `Order confirmed (${formatNaira(total)}) and added to your cart.`;
         nextStage = 'idle';
         nextDraft = { quantity: 1, modifiers: [] };
       }
@@ -435,21 +454,28 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     setDraft(nextDraft);
     setMessages((prev) => [
       ...prev,
-      { id: `ai-${Date.now()}`, sender: 'ai', text: replyText, lang: resolvedLang, suggestions },
+      { id: `ai-${Date.now()}`, sender: 'ai', text: aiText, lang, isSummary },
     ]);
-    speak(replyText, resolvedLang);
+    speakMessage(aiText, lang);
   };
 
-  const handleConfirmDraft = () => {
-    if (!draft.item) return;
+  const handleConfirmSummary = () => {
+    if (!draft.mainItem) return;
     const lang: 'en' | 'ha' = langMode === 'ha' ? 'ha' : 'en';
-    onAddToCart(draft.item, draft.quantity, draft.modifiers);
-    const msg =
+    onAddToCart(draft.mainItem, draft.quantity, draft.modifiers);
+    if (draft.drinkItem) {
+      onAddToCart(draft.drinkItem, 1, []);
+    }
+    const total = computeTotal(draft);
+    const doneText =
       lang === 'ha'
-        ? `An saka ${draft.quantity}x ${draft.item.name} (${formatNaira(draftTotal)}) a kwando.`
-        : `Added ${draft.quantity}x ${draft.item.name} (${formatNaira(draftTotal)}) to your cart.`;
-    setMessages((prev) => [...prev, { id: `ai-${Date.now()}`, sender: 'ai', text: msg, lang }]);
-    speak(msg, lang);
+        ? `An tabbatar da oda (${formatNaira(total)}) kuma an saka a kwando.`
+        : `Order confirmed (${formatNaira(total)}) and added to your cart.`;
+    setMessages((prev) => [
+      ...prev,
+      { id: `ai-${Date.now()}`, sender: 'ai', text: doneText, lang },
+    ]);
+    speakMessage(doneText, lang);
     setStage('idle');
     setDraft({ quantity: 1, modifiers: [] });
   };
@@ -457,15 +483,12 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
   const toggleMic = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
+      const msg = 'Voice input is not supported here; please type your reply below.';
       setMessages((prev) => [
         ...prev,
-        {
-          id: `err-${Date.now()}`,
-          sender: 'ai',
-          lang: 'en',
-          text: 'Voice input is not supported in this browser; please type your request below.',
-        },
+        { id: `err-${Date.now()}`, sender: 'ai', lang: 'en', text: msg },
       ]);
+      speakMessage(msg, 'en');
       return;
     }
 
@@ -475,7 +498,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
       return;
     }
 
-    stopAudio();
+    stopVoice();
     const rec = new SpeechRec();
     rec.lang = langMode === 'en' ? 'en-NG' : 'ha-NG';
     rec.interimResults = false;
@@ -506,18 +529,14 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
         </button>
       ) : (
         <div className="flex h-[500px] w-[345px] flex-col overflow-hidden rounded-3xl border border-amber-900/15 bg-[#FFFDF9] shadow-2xl dark:border-white/15 dark:bg-[#242C30] sm:w-[380px]">
-          {/* Header */}
           <div className="flex items-center justify-between bg-gradient-to-r from-[#A61C28] to-[#87141E] px-4 py-3 text-white">
-            <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4 text-[#F2B705]" />
-              <div>
-                <p className="text-xs font-extrabold">
-                  7080 AI Order Assistant {isSpeaking ? '• Speaking' : ''}
-                </p>
-                <p className="text-[10px] text-amber-100/90">
-                  {availableToday.length} items • Hausa &amp; English
-                </p>
-              </div>
+            <div>
+              <p className="text-xs font-extrabold">
+                7080 Voice AI {isSpeaking ? '• Speaking Voice' : ''}
+              </p>
+              <p className="text-[10px] text-amber-100/90">
+                Voice-guided ordering • Hausa &amp; English
+              </p>
             </div>
             <div className="flex items-center gap-1">
               <select
@@ -533,7 +552,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  if (voiceEnabled) stopAudio();
+                  if (voiceEnabled) stopVoice();
                   setVoiceEnabled((v) => !v);
                 }}
                 className="rounded-lg p-1 text-white/90 hover:bg-white/15"
@@ -544,7 +563,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  stopAudio();
+                  stopVoice();
                   setOpen(false);
                 }}
                 className="rounded-lg p-1 text-white/90 hover:bg-white/15"
@@ -555,7 +574,6 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
             </div>
           </div>
 
-          {/* Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto bg-[#FAF6EE] p-3 dark:bg-[#1B2124]">
             {messages.map((msg) => (
               <div
@@ -563,65 +581,47 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
                 className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[86%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     msg.sender === 'user'
                       ? 'bg-[#A61C28] text-white'
-                      : 'border border-amber-900/10 bg-white text-[#1E2528] dark:border-white/10 dark:bg-[#242C30] dark:text-[#F8F5EE]'
+                      : msg.isSummary
+                        ? 'border-2 border-[#F2B705] bg-[#FFFDF9] font-semibold text-[#1E2528] shadow-sm dark:bg-[#242C30] dark:text-[#F8F5EE]'
+                        : 'border border-amber-900/10 bg-white text-[#1E2528] dark:border-white/10 dark:bg-[#242C30] dark:text-[#F8F5EE]'
                   }`}
                 >
-                  {msg.text}
+                  <p>{msg.text}</p>
+                  {msg.sender === 'ai' && (
+                    <button
+                      type="button"
+                      onClick={() => speakMessage(msg.text, msg.lang)}
+                      className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#A61C28] hover:underline dark:text-[#F2B705]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Replay voice
+                    </button>
+                  )}
                 </div>
-
-                {msg.suggestions && msg.suggestions.length > 0 && (
-                  <div className="mt-2 w-full space-y-1.5">
-                    {msg.suggestions.map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between rounded-xl border border-amber-900/10 bg-white px-3 py-2 dark:border-white/10 dark:bg-[#242C30]"
-                      >
-                        <div className="pr-2">
-                          <p className="text-xs font-bold text-[#1E2528] dark:text-[#F8F5EE]">
-                            {item.name}
-                          </p>
-                          <p className="text-[11px] font-semibold text-[#A61C28] dark:text-[#F2B705]">
-                            {formatNaira(item.price)}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => selectItemForDraft(item, msg.lang, 1)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#A61C28] px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
-                        >
-                          <PlusCircle className="h-3.5 w-3.5" />
-                          Select
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             ))}
             <div ref={bottomRef} />
           </div>
 
-          {/* Confirm Draft Bar */}
-          {stage === 'awaiting_confirm' && draft.item && (
+          {stage === 'awaiting_confirm' && draft.mainItem && (
             <div className="flex items-center justify-between gap-2 border-t border-amber-900/10 bg-[#FFF4DF] px-3 py-2 dark:border-white/10 dark:bg-[#1B2124]">
               <span className="truncate text-[11px] font-bold text-[#1E2528] dark:text-[#F8F5EE]">
-                {draft.quantity}x {draft.item.name} • {formatNaira(draftTotal)}
+                Total: {formatNaira(computeTotal(draft))}
               </span>
               <button
                 type="button"
-                onClick={handleConfirmDraft}
+                onClick={handleConfirmSummary}
                 className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#A61C28] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Confirm &amp; Add
+                Confirm Order
               </button>
             </div>
           )}
 
-          {/* Input */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -645,7 +645,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="e.g. Ina son Jollof ko ₦3000..."
+              placeholder="Speak or type: Ina son shinkafa..."
               className="flex-1 rounded-xl border border-amber-900/15 bg-white px-3 py-2 text-xs text-[#1E2528] outline-none focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE]"
             />
             <button
