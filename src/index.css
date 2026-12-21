@@ -11,6 +11,15 @@
   }
 }
 
+@keyframes bakery-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
 @layer components {
   .card-hover {
     @apply transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#F2B705] hover:shadow-[0_14px_30px_-10px_rgba(166,28,40,0.22)] dark:hover:shadow-[0_14px_30px_-10px_rgba(242,183,5,0.2)];
@@ -18,6 +27,34 @@
 
   .card-hover-media {
     @apply transition-transform duration-300 ease-out group-hover:scale-105;
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(242, 183, 5, 0.08) 0%,
+      rgba(255, 253, 249, 0.92) 45%,
+      rgba(242, 183, 5, 0.18) 55%,
+      rgba(242, 183, 5, 0.08) 100%
+    );
+    background-size: 200% 100%;
+    animation: bakery-shimmer 1.5s ease-in-out infinite;
+  }
+
+  .dark .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.05) 0%,
+      rgba(242, 183, 5, 0.16) 45%,
+      rgba(255, 255, 255, 0.09) 55%,
+      rgba(255, 255, 255, 0.05) 100%
+    );
+    background-size: 200% 100%;
+    animation: bakery-shimmer 1.5s ease-in-out infinite;
+  }
+
+  .skeleton-pill {
+    @apply skeleton-shimmer rounded-full;
   }
 }
 
@@ -37,7 +74,10 @@
     color: #000000 !important;
   }
 
-  .card-hover {
+  .card-hover,
+  .skeleton-shimmer,
+  .skeleton-pill {
+    animation: none !important;
     transform: none !important;
     box-shadow: none !important;
   }
