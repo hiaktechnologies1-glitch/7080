@@ -115,25 +115,25 @@ export const Checkout: React.FC<CheckoutProps> = ({
   if (placedOrder) {
     return (
       <div className="mx-auto max-w-xl px-4 py-14">
-        <div className="rounded-3xl border border-gray-200 bg-white p-8 text-center shadow-sm">
-          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
-          <h1 className="mt-4 text-2xl font-extrabold text-[#1E2528]">
+        <div className="card-hover rounded-3xl border border-amber-900/10 bg-[#FFFDF9] p-8 text-center shadow-sm dark:border-white/10 dark:bg-[#242C30]">
+          <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600 dark:text-emerald-400" />
+          <h1 className="mt-4 text-2xl font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
             Order Received: {placedOrder.orderNumber}
           </h1>
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">
             Payment Ref: <strong>{placedOrder.paymentReference}</strong> • Status:{' '}
-            <span className="font-bold uppercase text-[#A61C28]">
+            <span className="font-bold uppercase text-[#A61C28] dark:text-[#F2B705]">
               {placedOrder.paymentStatus === 'paid'
                 ? 'Paid — Sent to Kitchen'
                 : 'Awaiting Bank Transfer Verification'}
             </span>
           </p>
-          <p className="mt-2 text-xs text-gray-500">
+          <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
             Dispatch riders only take off after payment confirmation is verified.
           </p>
           <Link
             to="/menu"
-            className="mt-6 inline-block rounded-xl bg-[#1E2528] px-6 py-3 text-sm font-bold text-white hover:bg-[#A61C28]"
+            className="mt-6 inline-block rounded-xl bg-[#A61C28] px-6 py-3 text-sm font-bold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
           >
             Back to Menu
           </Link>
@@ -144,14 +144,18 @@ export const Checkout: React.FC<CheckoutProps> = ({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      <h1 className="mb-6 text-3xl font-extrabold text-[#1E2528]">Checkout</h1>
+      <h1 className="mb-6 text-3xl font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
+        Checkout
+      </h1>
 
       {cartItems.length === 0 ? (
-        <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center">
-          <p className="text-sm font-semibold text-gray-600">Your cart is empty.</p>
+        <div className="card-hover rounded-2xl border border-amber-900/10 bg-[#FFFDF9] p-10 text-center dark:border-white/10 dark:bg-[#242C30]">
+          <p className="text-sm font-semibold text-stone-600 dark:text-stone-300">
+            Your cart is empty.
+          </p>
           <Link
             to="/menu"
-            className="mt-4 inline-block rounded-xl bg-[#A61C28] px-5 py-2.5 text-sm font-bold text-white"
+            className="mt-4 inline-block rounded-xl bg-[#A61C28] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
           >
             Browse Menu
           </Link>
@@ -160,8 +164,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
         <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-3">
           <div className="space-y-6 lg:col-span-2">
             {/* Fulfillment Toggle */}
-            <div className="rounded-2xl border border-gray-200 bg-white p-5">
-              <h2 className="mb-3 text-sm font-extrabold text-[#1E2528]">
+            <div className="card-hover rounded-2xl border border-amber-900/10 bg-[#FFFDF9] p-5 dark:border-white/10 dark:bg-[#242C30]">
+              <h2 className="mb-3 text-sm font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
                 1. Fulfillment Method
               </h2>
               <div className="grid grid-cols-2 gap-3">
@@ -170,8 +174,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   onClick={() => setFulfillment('delivery')}
                   className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-bold transition ${
                     fulfillment === 'delivery'
-                      ? 'border-[#1E2528] bg-[#1E2528] text-[#F2B705]'
-                      : 'border-gray-200 bg-white text-gray-700'
+                      ? 'border-[#A61C28] bg-[#A61C28] text-white dark:border-[#F2B705] dark:bg-[#F2B705] dark:text-[#1E2528]'
+                      : 'border-amber-900/15 bg-white text-[#1E2528] hover:border-[#F2B705] dark:border-white/15 dark:bg-[#1B2124] dark:text-stone-200'
                   }`}
                 >
                   <Truck className="h-4 w-4" />
@@ -182,8 +186,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   onClick={() => setFulfillment('pickup')}
                   className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-bold transition ${
                     fulfillment === 'pickup'
-                      ? 'border-[#1E2528] bg-[#1E2528] text-[#F2B705]'
-                      : 'border-gray-200 bg-white text-gray-700'
+                      ? 'border-[#A61C28] bg-[#A61C28] text-white dark:border-[#F2B705] dark:bg-[#F2B705] dark:text-[#1E2528]'
+                      : 'border-amber-900/15 bg-white text-[#1E2528] hover:border-[#F2B705] dark:border-white/15 dark:bg-[#1B2124] dark:text-stone-200'
                   }`}
                 >
                   <ShoppingBag className="h-4 w-4" />
@@ -193,8 +197,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             {/* Customer Details */}
-            <div className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5">
-              <h2 className="text-sm font-extrabold text-[#1E2528]">
+            <div className="card-hover space-y-4 rounded-2xl border border-amber-900/10 bg-[#FFFDF9] p-5 dark:border-white/10 dark:bg-[#242C30]">
+              <h2 className="text-sm font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
                 2. Customer Details
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -204,7 +208,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   placeholder="Full Name *"
-                  className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#F2B705]"
+                  className="rounded-xl border border-amber-900/15 bg-white px-3.5 py-2.5 text-sm text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
                 />
                 <input
                   type="tel"
@@ -212,7 +216,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   placeholder="Phone Number (WhatsApp) *"
-                  className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#F2B705]"
+                  className="rounded-xl border border-amber-900/15 bg-white px-3.5 py-2.5 text-sm text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
                 />
               </div>
               <input
@@ -220,7 +224,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 placeholder="Email for Receipt (optional)"
-                className="w-full rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#F2B705]"
+                className="w-full rounded-xl border border-amber-900/15 bg-white px-3.5 py-2.5 text-sm text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
               />
               {fulfillment === 'delivery' && (
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -230,26 +234,26 @@ export const Checkout: React.FC<CheckoutProps> = ({
                     value={deliveryAddress}
                     onChange={(e) => setDeliveryAddress(e.target.value)}
                     placeholder="Street / Area Address *"
-                    className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#F2B705]"
+                    className="rounded-xl border border-amber-900/15 bg-white px-3.5 py-2.5 text-sm text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
                   />
                   <input
                     type="text"
                     value={deliveryLandmark}
                     onChange={(e) => setDeliveryLandmark(e.target.value)}
                     placeholder="Nearest Landmark"
-                    className="rounded-xl border border-gray-200 px-3.5 py-2.5 text-sm outline-none focus:border-[#F2B705]"
+                    className="rounded-xl border border-amber-900/15 bg-white px-3.5 py-2.5 text-sm text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#14191C] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
                   />
                 </div>
               )}
             </div>
 
             {/* Prepaid Payment Methods */}
-            <div className="rounded-2xl border border-gray-200 bg-white p-5">
-              <h2 className="mb-2 text-sm font-extrabold text-[#1E2528]">
+            <div className="card-hover rounded-2xl border border-amber-900/10 bg-[#FFFDF9] p-5 dark:border-white/10 dark:bg-[#242C30]">
+              <h2 className="mb-2 text-sm font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
                 3. Prepaid Payment Method
               </h2>
-              <div className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#F2B705]" />
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#F2B705]/40 bg-[#F2B705]/15 px-3.5 py-2.5 text-xs text-amber-950 dark:text-amber-100">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#A61C28] dark:text-[#F2B705]" />
                 <span>
                   {fulfillment === 'delivery'
                     ? 'Pay on Delivery is disabled. Payment must be confirmed before rider dispatch.'
@@ -265,8 +269,8 @@ export const Checkout: React.FC<CheckoutProps> = ({
                     onClick={() => setPaymentMethod(method)}
                     className={`rounded-xl border px-4 py-3 text-left text-xs font-bold uppercase transition ${
                       effectivePaymentMethod === method
-                        ? 'border-[#1E2528] bg-[#1E2528] text-white'
-                        : 'border-gray-200 bg-[#F9FAFB] text-[#1E2528]'
+                        ? 'border-[#A61C28] bg-[#A61C28] text-white dark:border-[#F2B705] dark:bg-[#F2B705] dark:text-[#1E2528]'
+                        : 'border-amber-900/15 bg-white text-[#1E2528] hover:border-[#F2B705] dark:border-white/15 dark:bg-[#1B2124] dark:text-stone-200'
                     }`}
                   >
                     {method.replace('_', ' ')}
@@ -276,20 +280,23 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             {errorMsg && (
-              <p className="rounded-xl bg-red-50 px-4 py-3 text-xs font-semibold text-[#A61C28]">
+              <p className="rounded-xl bg-red-100 px-4 py-3 text-xs font-semibold text-[#A61C28] dark:bg-red-950/70 dark:text-red-300">
                 {errorMsg}
               </p>
             )}
           </div>
 
           {/* Summary */}
-          <div className="h-fit rounded-2xl border border-gray-200 bg-white p-5 shadow-sm">
-            <h2 className="mb-4 text-sm font-extrabold text-[#1E2528]">
+          <div className="card-hover h-fit rounded-2xl border border-amber-900/10 bg-[#FFFDF9] p-5 shadow-sm dark:border-white/10 dark:bg-[#242C30]">
+            <h2 className="mb-4 text-sm font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
               Order Summary
             </h2>
-            <div className="space-y-2.5 border-b border-gray-100 pb-4 text-xs">
+            <div className="space-y-2.5 border-b border-amber-900/10 pb-4 text-xs dark:border-white/10">
               {cartItems.map((item, idx) => (
-                <div key={`${item.menuItem.id}-${idx}`} className="flex justify-between">
+                <div
+                  key={`${item.menuItem.id}-${idx}`}
+                  className="flex justify-between text-[#1E2528] dark:text-stone-200"
+                >
                   <span>
                     {item.quantity}x {item.menuItem.name}
                   </span>
@@ -299,15 +306,15 @@ export const Checkout: React.FC<CheckoutProps> = ({
             </div>
 
             <div className="space-y-2 py-4 text-xs">
-              <div className="flex justify-between text-gray-600">
+              <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>Subtotal</span>
                 <span>{formatNaira(subtotal)}</span>
               </div>
-              <div className="flex justify-between text-gray-600">
+              <div className="flex justify-between text-stone-600 dark:text-stone-400">
                 <span>Delivery Fee</span>
                 <span>{formatNaira(deliveryFee)}</span>
               </div>
-              <div className="flex justify-between border-t border-gray-100 pt-2 text-base font-extrabold text-[#1E2528]">
+              <div className="flex justify-between border-t border-amber-900/10 pt-2 text-base font-extrabold text-[#1E2528] dark:border-white/10 dark:text-[#F8F5EE]">
                 <span>Total</span>
                 <span>{formatNaira(total)}</span>
               </div>
@@ -316,7 +323,7 @@ export const Checkout: React.FC<CheckoutProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full rounded-xl bg-[#A61C28] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#1E2528]"
+              className="w-full rounded-xl bg-[#A61C28] py-3.5 text-sm font-extrabold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528] disabled:opacity-60"
             >
               {isSubmitting ? 'Confirming Payment...' : `Pay ${formatNaira(total)}`}
             </button>
