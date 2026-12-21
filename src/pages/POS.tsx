@@ -180,13 +180,13 @@ export const POS: React.FC<POSProps> = ({
       offlineQueueCount={offlineCount}
     >
       {statusBanner && (
-        <div className="mb-4 flex items-center justify-between rounded-xl border border-[#F2B705]/40 bg-[#F2B705]/10 px-4 py-2.5 text-xs font-bold text-[#1E2528]">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-[#F2B705]/50 bg-[#FFF4DF] px-4 py-2.5 text-xs font-bold text-[#1E2528] dark:border-[#F2B705]/30 dark:bg-[#242C30] dark:text-[#F8F5EE]">
           <span>{statusBanner}</span>
           {offlineCount > 0 && (
             <button
               type="button"
               onClick={handleManualSync}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#1E2528] px-3 py-1 text-white"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#A61C28] px-3 py-1 text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               Sync Now
