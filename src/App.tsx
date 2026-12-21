@@ -35,7 +35,7 @@ const AppContent: React.FC = () => {
   const handleAddToCart = (
     item: MenuItem,
     quantity: number,
-    modifiers: MenuModifier[]
+    modifiers: MenuModifier[] = []
   ) => {
     const modSum = modifiers.reduce((s, m) => s + m.price, 0);
     setCart((prev) => [
@@ -96,6 +96,7 @@ const AppContent: React.FC = () => {
         <Navbar
           cartCount={cartCount}
           onOpenCart={() => setCartOpen(true)}
+          onOpenVoiceAI={() => setAiOpen(true)}
           theme={theme}
           onToggleTheme={toggleTheme}
         />
