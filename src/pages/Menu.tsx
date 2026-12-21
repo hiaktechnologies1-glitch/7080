@@ -36,25 +36,27 @@ export const Menu: React.FC<MenuProps> = ({ menuItems, onAddToCart }) => {
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <h1 className="text-3xl font-extrabold text-[#1E2528]">Today&apos;s Menu</h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <h1 className="text-3xl font-extrabold text-[#1E2528] dark:text-[#F8F5EE]">
+            Today&apos;s Menu
+          </h1>
+          <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
             Select items and modifiers, or use the AI Ordering Assistant at bottom right.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-stone-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search food or bakery..."
-              className="rounded-xl border border-gray-200 bg-white py-2 pl-9 pr-3 text-xs outline-none focus:border-[#F2B705]"
+              className="rounded-xl border border-amber-900/15 bg-[#FFFDF9] py-2 pl-9 pr-3 text-xs text-[#1E2528] outline-none transition focus:border-[#F2B705] dark:border-white/15 dark:bg-[#242C30] dark:text-[#F8F5EE] dark:placeholder:text-stone-400"
             />
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-[#1E2528]">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-amber-900/15 bg-[#FFFDF9] px-3 py-2 text-xs font-semibold text-[#1E2528] transition hover:border-[#F2B705] dark:border-white/15 dark:bg-[#242C30] dark:text-[#F8F5EE]">
             <input
               type="checkbox"
               checked={onlyAvailable}
@@ -75,8 +77,8 @@ export const Menu: React.FC<MenuProps> = ({ menuItems, onAddToCart }) => {
             onClick={() => setSelectedCategory(cat)}
             className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
               selectedCategory === cat
-                ? 'bg-[#1E2528] text-[#F2B705]'
-                : 'border border-gray-200 bg-white text-[#1E2528] hover:border-[#F2B705]'
+                ? 'bg-[#A61C28] text-white shadow-sm dark:bg-[#F2B705] dark:text-[#1E2528]'
+                : 'border border-amber-900/15 bg-[#FFFDF9] text-[#1E2528] hover:border-[#F2B705] hover:bg-[#F2B705]/15 dark:border-white/15 dark:bg-[#242C30] dark:text-[#F8F5EE] dark:hover:border-[#F2B705]'
             }`}
           >
             {cat}
@@ -85,7 +87,7 @@ export const Menu: React.FC<MenuProps> = ({ menuItems, onAddToCart }) => {
       </div>
 
       {filteredItems.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-12 text-center text-sm text-gray-500">
+        <div className="rounded-2xl border border-dashed border-amber-900/20 bg-[#FFFDF9] p-12 text-center text-sm text-stone-600 dark:border-white/15 dark:bg-[#242C30] dark:text-stone-400">
           No meals match your current filter.
         </div>
       ) : (
