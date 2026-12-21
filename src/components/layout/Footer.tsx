@@ -100,10 +100,11 @@ export const Footer: React.FC = () => {
             &copy; {new Date().getFullYear()} {BRAND.name}. All rights reserved.
           </p>
           <p>
-            Powered by{' '}
+            Designed &amp; Developed by{' '}
             <span className="font-bold text-[#A61C28] dark:text-[#F2B705]">
-              {BRAND.poweredBy}
-            </span>
+              Hiak Technologies
+            </span>{' '}
+            | Contact: 09153284938
           </p>
         </div>
       </div>
