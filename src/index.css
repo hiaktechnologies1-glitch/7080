@@ -1,11 +1,44 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-[#FAF6EE] text-[#1E2528] antialiased transition-colors duration-200 dark:bg-[#14191C] dark:text-[#F8F5EE];
+  }
+}
+
+@layer components {
+  .card-hover {
+    @apply transition-all duration-200 ease-out hover:-translate-y-1 hover:border-[#F2B705] hover:shadow-[0_14px_30px_-10px_rgba(166,28,40,0.22)] dark:hover:shadow-[0_14px_30px_-10px_rgba(242,183,5,0.2)];
+  }
+
+  .card-hover-media {
+    @apply transition-transform duration-300 ease-out group-hover:scale-105;
+  }
+}
 
 @media print {
   body * {
     visibility: hidden;
   }
+
   .print\:static,
   .print\:static * {
     visibility: visible;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .card-hover {
+    transform: none !important;
+    box-shadow: none !important;
   }
 }
