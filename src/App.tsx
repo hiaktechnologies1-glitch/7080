@@ -16,6 +16,7 @@ import { MOCK_MENU_ITEMS, MOCK_ORDERS } from './lib/mockData';
 import { CartItem, MenuItem, MenuModifier } from './types/menu';
 import { Order, OrderStatus } from './types/order';
 import { StaffUser } from './types/user';
+import { useTheme } from './hooks/useTheme';
 
 const AppContent: React.FC = () => {
   const location = useLocation();
@@ -23,6 +24,7 @@ const AppContent: React.FC = () => {
     location.pathname.startsWith(p)
   );
 
+  const { theme, toggleTheme } = useTheme();
   const [menuItems, setMenuItems] = useState<MenuItem[]>(MOCK_MENU_ITEMS);
   const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -89,9 +91,14 @@ const AppContent: React.FC = () => {
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F9FAFB]">
+    <div className="flex min-h-screen flex-col bg-[#FAF6EE] text-[#1E2528] transition-colors duration-200 dark:bg-[#14191C] dark:text-[#F8F5EE]">
       {!isStaffRoute && (
-        <Navbar cartCount={cartCount} onOpenCart={() => setCartOpen(true)} />
+        <Navbar
+          cartCount={cartCount}
+          onOpenCart={() => setCartOpen(true)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+        />
       )}
 
       <div className="flex-1">
@@ -178,8 +185,12 @@ const AppContent: React.FC = () => {
             onRemoveItem={(idx) => setCart((p) => p.filter((_, i) => i !== idx))}
             onUpdateQuantity={handleUpdateCartQty}
           />
-          <AIChatWidget menuItems={menuItems} onAddToCart={handleAddToCart} />
-          {aiOpen && <span className="sr-only">AI chat triggered</span>}
+          <AIChatWidget
+            menuItems={menuItems}
+            onAddToCart={handleAddToCart}
+            isOpen={aiOpen}
+            onOpenChange={setAiOpen}
+          />
         </>
       )}
     </div>
