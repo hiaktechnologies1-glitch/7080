@@ -9,6 +9,7 @@ interface MenuItemCardProps {
 
 export const MenuItemCard: React.FC<MenuItemCardProps> = ({ item, onAddToCart }) => {
   const [selectedModifierIds, setSelectedModifierIds] = useState<string[]>([]);
+  const [justAdded, setJustAdded] = useState(false);
 
   const modifiers = item.modifiers ?? [];
   const selectedModifiers = useMemo(
@@ -41,14 +42,18 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({ item, onAddToCart })
       selectedModifiers,
       lineTotal: unitPrice,
     });
+    setSelectedModifierIds([]);
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 1100);
   };
 
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-[#F2B705]/80 hover:shadow-xl">
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-stone-100">
         <img
-          src={item.imageUrl || '/favicon.png'}
+          src={item.imageUrl || '/menu/placeholder.png'}
           alt={item.name}
+          loading="lazy"
           className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-black/15" />
@@ -115,6 +120,7 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({ item, onAddToCart })
                     key={mod.id}
                     type="button"
                     disabled={isSoldOut}
+                    aria-pressed={active}
                     onClick={() => toggleModifier(mod)}
                     className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       active
@@ -130,22 +136,26 @@ export const MenuItemCard: React.FC<MenuItemCardProps> = ({ item, onAddToCart })
           </div>
         )}
 
-        <button
-          type="button"
-          disabled={isSoldOut}
-          onClick={handleAdd}
-          className="mt-auto pt-4 disabled:cursor-not-allowed"
-        >
-          <span
-            className={`flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold transition-colors duration-200 ${
+        <div className="mt-auto pt-4">
+          <button
+            type="button"
+            disabled={isSoldOut}
+            onClick={handleAdd}
+            className={`flex w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-bold transition-all duration-200 disabled:cursor-not-allowed ${
               isSoldOut
                 ? 'bg-stone-300 text-stone-600'
-                : 'bg-[#1E2528] text-white group-hover:bg-[#A61C28] active:scale-[0.98]'
+                : justAdded
+                  ? 'bg-emerald-700 text-white'
+                  : 'bg-[#1E2528] text-white hover:bg-[#A61C28] active:scale-[0.98]'
             }`}
           >
-            {isSoldOut ? 'Unavailable Today' : `+ Add • ${formatNaira(unitPrice)}`}
-          </span>
-        </button>
+            {isSoldOut
+              ? 'Unavailable Today'
+              : justAdded
+                ? 'Added to Cart'
+                : `+ Add • ${formatNaira(unitPrice)}`}
+          </button>
+        </div>
       </div>
     </article>
   );
