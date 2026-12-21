@@ -53,11 +53,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
     }, 140);
   };
 
-  const handleQuickRoleLogin = (staff: StaffUser) => {
-    onLoginSuccess(staff);
-    navigate(ROLE_ROUTE_MAP[staff.role]);
-  };
-
   const handleSignIn = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -110,7 +105,7 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const formPanel =
     mode === 'signin' ? (
-      <div className="flex flex-col justify-between p-6 sm:p-8 lg:p-10">
+      <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
         <div>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2B705]/50 bg-[#F2B705]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#A61C28] dark:text-[#F2B705]">
@@ -181,34 +176,10 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
               <ArrowRight className="h-4 w-4" />
             </button>
           </form>
-
-          {/* Quick Role Switcher */}
-          <div className="mt-6 border-t border-amber-900/10 pt-5 dark:border-white/10">
-            <p className="mb-2.5 text-[11px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-              Quick Role Switch
-            </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {MOCK_STAFF.map((staff) => (
-                <button
-                  key={staff.id}
-                  type="button"
-                  onClick={() => handleQuickRoleLogin(staff)}
-                  className="flex items-center justify-between rounded-xl border border-amber-900/10 bg-[#FAF6EE] px-2.5 py-2 text-left transition hover:border-[#F2B705] hover:bg-[#F2B705]/15 dark:border-white/10 dark:bg-[#1B2124]"
-                >
-                  <span className="truncate text-[11px] font-bold text-[#1E2528] dark:text-[#F8F5EE]">
-                    {staff.role}
-                  </span>
-                  <span className="ml-1 text-[10px] font-extrabold text-[#A61C28] dark:text-[#F2B705]">
-                    →
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     ) : (
-      <div className="flex flex-col justify-between p-6 sm:p-8 lg:p-10">
+      <div className="flex flex-col justify-center p-6 sm:p-8 lg:p-10">
         <div>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#F2B705]/50 bg-[#F2B705]/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#A61C28] dark:text-[#F2B705]">
@@ -319,7 +290,6 @@ export const Login: React.FC<LoginProps> = ({ onLoginSuccess }) => {
 
   const brandPanel = (
     <div className="relative flex flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#A61C28] via-[#8B1520] to-[#5E0D15] p-8 text-center text-white sm:p-10 lg:p-12">
-      {/* Warm gold glow accents */}
       <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-[#F2B705]/20 blur-2xl" />
       <div className="pointer-events-none absolute -bottom-20 -left-16 h-56 w-56 rounded-full bg-[#F2B705]/15 blur-2xl" />
 
