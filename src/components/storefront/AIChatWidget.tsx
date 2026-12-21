@@ -36,6 +36,7 @@ interface ChatMessage {
   text: string;
   lang: 'en' | 'ha';
   isSummary?: boolean;
+  audioSrc?: string;
 }
 
 interface DraftOrder {
@@ -177,6 +178,8 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
   ]);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCacheRef = useRef>(new Map());
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -222,6 +225,8 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     return () => {
       window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
       recognitionRef.current?.stop();
+      audioRef.current?.pause();
+      audioRef.current = null;
       window.speechSynthesis.cancel();
     };
   }, []);
@@ -231,19 +236,35 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
   }, [messages, isOpen]);
 
   const stopVoice = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
     setIsSpeaking(false);
   };
 
-  const speakMessage = (text: string, lang: 'en' | 'ha') => {
-    if (!voiceEnabled || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return;
+  const playAudioSrc = async (src: string): Promise<boolean> => {
+    const audio = new Audio(src);
+    audioRef.current = audio;
+    setIsSpeaking(true);
+    audio.onended = () => setIsSpeaking(false);
+    audio.onerror = () => setIsSpeaking(false);
+    try {
+      await audio.play();
+      return true;
+    } catch {
+      setIsSpeaking(false);
+      return false;
     }
+  };
 
+  const speakWithBrowserFallback = (text: string, lang: 'en' | 'ha') => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const spokenText = text.replace(/₦/g, 'Naira ').replace(/[•*]/g, ' ').trim();
-    stopVoice();
     window.speechSynthesis.resume();
 
     const utterance = new SpeechSynthesisUtterance(spokenText);
@@ -268,6 +289,54 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
     window.setTimeout(() => {
       window.speechSynthesis.speak(utterance);
     }, 50);
+  };
+
+  const speakMessage = async (
+    text: string,
+    lang: 'en' | 'ha',
+    existingAudioSrc?: string
+  ): Promise<string | undefined> => {
+    if (!voiceEnabled) return existingAudioSrc;
+    stopVoice();
+
+    const cacheKey = `${lang}:${text}`;
+    const cached = existingAudioSrc || audioCacheRef.current.get(cacheKey);
+    if (cached) {
+      const ok = await playAudioSrc(cached);
+      if (ok) return cached;
+    }
+
+    const proxyUrl =
+      (import.meta.env.VITE_TTS_PROXY_URL as string | undefined) || '/api/tts';
+
+    try {
+      const res = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const src =
+          typeof data?.audioUrl === 'string'
+            ? data.audioUrl
+            : typeof data?.audioBase64 === 'string'
+              ? `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`
+              : undefined;
+
+        if (src) {
+          audioCacheRef.current.set(cacheKey, src);
+          const ok = await playAudioSrc(src);
+          if (ok) return src;
+        }
+      }
+    } catch {
+      // Offline or unconfigured proxy -> browser fallback
+    }
+
+    speakWithBrowserFallback(text, lang);
+    return undefined;
   };
 
   const matchSpecificDish = (query: string): MenuItem | undefined => {
@@ -324,6 +393,24 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
       return `Ga takaitaccen odar ku: ${orderDraft.quantity}x ${orderDraft.mainItem.name} • Kari: ${proteinLine} • Abin sha: ${drinkLine} • Biya: ${paymentLine} • Jimilla: ${formatNaira(total)}. Ku ce "Ee" ko danna Confirm don saka a kwando.`;
     }
     return `Final order summary: ${orderDraft.quantity}x ${orderDraft.mainItem.name} • Protein: ${proteinLine} • Drink: ${drinkLine} • Payment: ${paymentLine} • Total: ${formatNaira(total)}. Say "Yes" or tap Confirm to add to your cart.`;
+  };
+
+  const appendAndSpeakAi = async (
+    text: string,
+    lang: 'en' | 'ha',
+    isSummary = false
+  ) => {
+    const msgId = `ai-${Date.now()}`;
+    setMessages((prev) => [
+      ...prev,
+      { id: msgId, sender: 'ai', text, lang, isSummary },
+    ]);
+    const audioSrc = await speakMessage(text, lang);
+    if (audioSrc) {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === msgId ? { ...m, audioSrc } : m))
+      );
+    }
   };
 
   const submitQuery = async (rawText: string) => {
@@ -452,14 +539,10 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
 
     setStage(nextStage);
     setDraft(nextDraft);
-    setMessages((prev) => [
-      ...prev,
-      { id: `ai-${Date.now()}`, sender: 'ai', text: aiText, lang, isSummary },
-    ]);
-    speakMessage(aiText, lang);
+    await appendAndSpeakAi(aiText, lang, isSummary);
   };
 
-  const handleConfirmSummary = () => {
+  const handleConfirmSummary = async () => {
     if (!draft.mainItem) return;
     const lang: 'en' | 'ha' = langMode === 'ha' ? 'ha' : 'en';
     onAddToCart(draft.mainItem, draft.quantity, draft.modifiers);
@@ -471,24 +554,16 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
       lang === 'ha'
         ? `An tabbatar da oda (${formatNaira(total)}) kuma an saka a kwando.`
         : `Order confirmed (${formatNaira(total)}) and added to your cart.`;
-    setMessages((prev) => [
-      ...prev,
-      { id: `ai-${Date.now()}`, sender: 'ai', text: doneText, lang },
-    ]);
-    speakMessage(doneText, lang);
     setStage('idle');
     setDraft({ quantity: 1, modifiers: [] });
+    await appendAndSpeakAi(doneText, lang);
   };
 
   const toggleMic = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
       const msg = 'Voice input is not supported here; please type your reply below.';
-      setMessages((prev) => [
-        ...prev,
-        { id: `err-${Date.now()}`, sender: 'ai', lang: 'en', text: msg },
-      ]);
-      speakMessage(msg, 'en');
+      void appendAndSpeakAi(msg, 'en');
       return;
     }
 
@@ -593,7 +668,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
                   {msg.sender === 'ai' && (
                     <button
                       type="button"
-                      onClick={() => speakMessage(msg.text, msg.lang)}
+                      onClick={() => void speakMessage(msg.text, msg.lang, msg.audioSrc)}
                       className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-[#A61C28] hover:underline dark:text-[#F2B705]"
                     >
                       <RotateCcw className="h-3 w-3" />
@@ -613,7 +688,7 @@ export const AIChatWidget: React.FC<AIChatWidgetProps> = ({
               </span>
               <button
                 type="button"
-                onClick={handleConfirmSummary}
+                onClick={() => void handleConfirmSummary()}
                 className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#A61C28] px-3 py-1.5 text-[11px] font-extrabold text-white transition hover:bg-[#F2B705] hover:text-[#1E2528]"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
